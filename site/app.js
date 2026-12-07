@@ -6,7 +6,7 @@
     data: null, faction: 'alliance', dir: 'buyNeutralSellHome', sort: 'profitDay', budget: 100000,
     sortDir: 'desc', showAll: false, open: new Set(), query: '',
     busySort: 'marketDay', busyDir: 'desc', busyAll: false, busyQuery: '', chartQuery: '', chartX: 'market',
-    tab: 'trade', eng: null, engFor: null, engLoading: false, engError: null,
+    tab: 'trade', loading: false, loadError: null, eng: null, engFor: null, engLoading: false, engError: null,
     engSort: 'profit', engDir: 'desc', engAll: false, engQuery: '', engSkill: 220, engLearn: 'all', engSchool: 'any', engUnknown: false,
   };
   const FAC = { alliance: 'Alliance', horde: 'Horde' };
@@ -71,22 +71,34 @@
 
   // ---------- data
   async function load() {
+    if (S.loading) return;
+    S.loading = true;
     try {
       const r = await fetch('data/latest.json?t=' + Date.now(), { cache: 'no-store' });
       if (!r.ok) throw new Error('HTTP ' + r.status);
-      S.data = await r.json();
+      const next = await r.json();
+      if (!next.generated || !next.factions || !next.houses) throw new Error('Invalid price data');
       // A browser may keep an older copy of this page and script for a while (GitHub Pages caches
       // them for 10 minutes; apps longer), but the data is always fresh. If the data belongs to a
       // newer deploy, load the matching page once instead of misreading the new data.
-      const want = S.data.siteVersion;
+      const want = next.siteVersion;
       if (want && want !== 'dev' && VERSION !== 'dev' && want !== VERSION && location.search.indexOf('v=' + want) < 0) {
         location.replace(location.pathname + '?v=' + want + location.hash);
         return;
       }
+      const redraw = !S.data || S.data.generated !== next.generated || S.data.siteVersion !== next.siteVersion || !!S.loadError;
+      S.data = next;
+      S.loadError = null;
       S.loadedAt = Date.now();
-      render();
+      if (redraw) render();
+      else renderFresh();
     } catch (e) {
-      $('fresh').textContent = 'Could not load prices (' + e.message + '). Try again in a minute.';
+      S.loadError = e.message;
+      if (S.data) renderFresh();
+      else $('fresh').textContent = 'Could not load prices (' + e.message + '). Retrying automatically.';
+      if (S.tab === 'prices') renderPrices();
+    } finally {
+      S.loading = false;
     }
   }
   function view() {
@@ -112,6 +124,7 @@
     renderFresh();
     showTab();
     if (S.tab === 'eng') { renderEng(); return; }
+    if (S.tab === 'prices') { renderPrices(); return; }
     $('explain').textContent = toBW()
       ? 'Buy these in the ' + home + ' house, then list them on Blackwater (Booty Bay, Gadgetzan or Everlook) at the sell price shown. Blackwater’s 15% cut is already taken off.'
       : 'These items cost less on Blackwater than they sell for in the ' + home + ' house, even after the ' + home + ' house takes its 5% cut. Buy them on Blackwater (they arrive by mail), then list them at home.';
@@ -129,7 +142,13 @@
     const snaps = Object.values(S.data.houses).map((h) => h.snapshot).sort();
     const oldest = snaps[0];
     const fr = $('fresh'); fr.textContent = '';
-    fr.append('Prices from Blizzard’s snapshot of ', el('b', null, hhmm(oldest)), '.');
+    const date = new Date(oldest);
+    const day = date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+    const stale = Date.now() - date.getTime() >= 2 * 3600000;
+    fr.append('Oldest house snapshot ', el('b', null, day + ' at ' + hhmm(oldest)), '.');
+    if (stale || S.loadError) {
+      fr.append(' ', el('strong', 'warn', S.loadError ? 'Refresh failed. Showing saved prices.' : 'Prices are over 2 hours old.'));
+    }
   }
 
   function renderBanner(v) {
@@ -809,20 +828,65 @@
     } else more.hidden = true;
   }
 
-  // ---------- tabs: auction trades | engineering (#engineering)
+  // ---------- item prices across all three houses
+  function exactPrice(c) {
+    const g = Math.floor(c / 10000), s = Math.floor(c / 100) % 100, k = c % 100;
+    return [g && g + 'g', s && s + 's', k && k + 'c'].filter(Boolean).join(' ') || '0c';
+  }
+  function priceKey(s) { return s.toLowerCase().replace(/[’']/g, ''); }
+  function renderPrices() {
+    const status = $('price-status'), body = $('price-body'), table = $('price-table');
+    const query = priceKey($('price-search').value.trim());
+    body.replaceChildren();
+    table.hidden = true;
+    if (!S.data || !Array.isArray(S.data.itemPrices)) {
+      status.textContent = S.loadError ? 'Price lookup unavailable. Retrying automatically.' :
+        (S.data ? 'Item prices will be available with the next published snapshot.' : 'Loading prices…');
+      return;
+    }
+    if (!query) {
+      status.textContent = num(S.data.itemPrices.length) + ' items across the three auction houses.';
+      return;
+    }
+    const rows = S.data.itemPrices.filter(([id, name]) => String(id) === query || priceKey(name).includes(query));
+    rows.sort((a, b) => (priceKey(b[1]) === query) - (priceKey(a[1]) === query) || a[1].localeCompare(b[1]));
+    status.textContent = rows.length ? ('Showing ' + Math.min(rows.length, PAGE) + ' of ' + rows.length + ' matching items.') : 'No matching items in this snapshot.';
+    for (const [id, name, q, ...quotes] of rows.slice(0, PAGE)) {
+      const tr = el('tr');
+      const label = el('th', 'price-item');
+      label.scope = 'row';
+      label.append(itemName({ id, name, q }));
+      tr.append(label);
+      for (const quote of quotes) {
+        const cell = el('td');
+        if (quote) cell.append(el('b', 'money', exactPrice(quote[0])), el('small', 'muted', num(quote[1]) + ' listed'));
+        else cell.textContent = 'None listed';
+        tr.append(cell);
+      }
+      body.append(tr);
+    }
+    table.hidden = !rows.length;
+  }
+
+  // ---------- tabs
+  const TAB_HASH = { trade: '', prices: '#prices', eng: '#engineering' };
+  function hashTab() { return Object.keys(TAB_HASH).find((tab) => TAB_HASH[tab] === location.hash) || 'trade'; }
   function showTab() {
-    const eng = S.tab === 'eng';
-    $('trade-view').hidden = eng; $('eng-view').hidden = !eng;
-    $('dir-seg').hidden = eng;
-    $('tab-trade').setAttribute('aria-selected', String(!eng));
-    $('tab-eng').setAttribute('aria-selected', String(eng));
+    for (const tab of Object.keys(TAB_HASH)) {
+      $(tab + '-view').hidden = tab !== S.tab;
+      $('tab-' + tab).setAttribute('aria-selected', String(tab === S.tab));
+    }
+    $('trade-controls').hidden = S.tab === 'prices';
+    $('dir-seg').hidden = S.tab !== 'trade';
   }
   function setTab(tab, push) {
     if (tab === S.tab) return;
     S.tab = tab; remember('tab', tab);
-    if (push) history.replaceState(null, '', location.pathname + location.search + (tab === 'eng' ? '#engineering' : ''));
+    if (push) history.replaceState(null, '', location.pathname + location.search + TAB_HASH[tab]);
     $('tooltip').hidden = true;
-    render();
+    showTab();
+    if (S.data) render();
+    else if (tab === 'prices') renderPrices();
   }
 
   // ---------- engineering: what to craft and sell in your faction's house (data/engineering.json)
@@ -1090,8 +1154,9 @@
   $('busy-more').addEventListener('click', () => { S.busyAll = !S.busyAll; renderBusy(); });
   document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab, true)));
   window.addEventListener('hashchange', () => {
-    setTab(location.hash === '#engineering' ? 'eng' : 'trade', false);
+    setTab(hashTab(), false);
   });
+  $('price-search').addEventListener('input', renderPrices);
   $('eng-skill').addEventListener('input', (e) => {
     const v = parseInt(e.target.value, 10);
     if (!(v >= 1)) return;
@@ -1114,6 +1179,7 @@
   window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (S.data && S.tab === 'trade') renderScatter(view(), basket(view(), S.budget)); }, 150); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.loadedAt && Date.now() - S.loadedAt > 10 * 60000) load(); });
   setInterval(() => { if (S.data) renderFresh(); }, 60000);
+  setInterval(() => { if (!document.hidden) load(); }, 5 * 60000);
 
   function applyTheme(light) {
     if (light) document.documentElement.dataset.theme = 'light'; else delete document.documentElement.dataset.theme;
@@ -1147,7 +1213,8 @@
   const el2 = recall('engLearn'); if (el2 === 'all' || el2 === 'trainer') { S.engLearn = el2; $('eng-learn').value = el2; }
   if (recall('engUnknown') === '1') { S.engUnknown = true; $('eng-unknown').checked = true; }
   const sc = recall('engSchool'); if (['any', 'gnomish', 'goblin', 'none'].indexOf(sc) >= 0) { S.engSchool = sc; $('eng-school').value = sc; }
-  S.tab = location.hash === '#engineering' ? 'eng' : (location.hash ? 'trade' : (recall('tab') === 'eng' ? 'eng' : 'trade'));
+  const savedTab = recall('tab');
+  S.tab = location.hash ? hashTab() : (Object.hasOwn(TAB_HASH, savedTab) ? savedTab : 'trade');
   showTab();
   load();
 })();

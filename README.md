@@ -29,8 +29,7 @@ prices, then `/reload`. Test it outside the game with `python3 tools/addon_test.
 
 ## How it updates
 
-`.github/workflows/update.yml` runs every hour on GitHub Actions (free for public
-repositories):
+`.github/workflows/update.yml` is scheduled twice an hour on GitHub Actions:
 
 1. Reads the EU PvP Alliance, Horde and Blackwater auction houses from Blizzard's
    Battle.net API (`dynamic-forever-eu`).
@@ -42,8 +41,10 @@ repositories):
    repository stays small).
 4. Writes `site/data/latest.json` and `site/data/engineering.json` and publishes `site/` to GitHub Pages.
 
-If Blizzard has not published a new snapshot, the run stops early and nothing is
-redeployed.
+The site publishes whenever a scan finds a newer snapshot. Code changes and manual
+runs with **force** enabled can rebuild from the saved snapshots. The **Item prices**
+tab searches all listed items by name or ID and shows the lowest buyout and quantity
+in each house.
 
 ## Setup
 

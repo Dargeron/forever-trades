@@ -105,7 +105,7 @@ def main():
     cfg = os.path.join(TMP, 'config.json')
     json.dump({'region': 'eu', 'ruleset': 1, 'ruleset_name': 'PvP', 'houses': {'alliance': 113, 'horde': 114, 'neutral': 125},
                'cuts': {'faction': 0.05, 'neutral': 0.15}}, open(cfg, 'w'))
-    t0 = datetime(2026, 11, 13, 6, tzinfo=timezone.utc)
+    t0 = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0) - timedelta(hours=8)
     for hour in range(9):
         d = os.path.join(TMP, 'fx', f'h{hour}')
         os.makedirs(d)
@@ -150,6 +150,20 @@ def main():
             print(r.stdout, r.stderr); sys.exit(f'pipeline failed at hour {hour}')
         print(f'hour {hour}:', ' | '.join(l for l in r.stdout.splitlines() if '->' in l))
     out = json.load(open(os.path.join(TMP, 'out', 'latest.json')))
+    price_index = {row[0]: row[3:] for row in out['itemPrices']}
+    expected_prices = {}
+    for column, house in enumerate(HOUSES):
+        with open(os.path.join(d, f'data_wow_ruleset_1_auctions_{house}.json')) as f:
+            auctions = json.load(f)['body']['auctions']
+        with open(os.path.join(d, f'data_wow_ruleset_1_auctions_{house}_commodities.json')) as f:
+            auctions += json.load(f)['body']['auctions']
+        for row in auctions:
+            quotes = expected_prices.setdefault(row['item']['id'], [None] * len(HOUSES))
+            qty = row['quantity']
+            unit = row['unit_price'] if 'unit_price' in row else round(row['buyout'] / qty)
+            previous = quotes[column]
+            quotes[column] = [min(unit, previous[0]), qty + previous[1]] if previous else [unit, qty]
+    assert price_index == expected_prices, 'lookup must include all listed items and exact per-house prices'
     for fac in ('alliance', 'horde'):
         for k in ('buyNeutralSellHome', 'buyHomeSellNeutral'):
             v = out['factions'][fac][k]

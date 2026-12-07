@@ -25,10 +25,11 @@
 
   <div class="tabs" role="tablist" aria-label="Pages">
     <button type="button" role="tab" class="tab" id="tab-trade" data-tab="trade" aria-controls="trade-view">Auction trades</button>
+    <button type="button" role="tab" class="tab" id="tab-prices" data-tab="prices" aria-controls="prices-view">Item prices</button>
     <button type="button" role="tab" class="tab" id="tab-eng" data-tab="eng" aria-controls="eng-view">Engineering</button>
   </div>
 
-  <nav class="controls" aria-label="Choose your side and trade direction">
+  <nav class="controls" id="trade-controls" aria-label="Choose your side and trade direction">
     <div class="seg faction" role="radiogroup" aria-label="Your faction">
       <button type="button" role="radio" data-faction="alliance" class="seg-btn">Alliance</button>
       <button type="button" role="radio" data-faction="horde" class="seg-btn">Horde</button>
@@ -65,7 +66,7 @@
           </select>
         </label>
       </div>
-      <div class="search-row"><input id="search" type="search" placeholder="Find an item…" aria-label="Find an item"></div>
+      <div class="search-row"><input id="search" type="search" placeholder="Filter these trades…" aria-label="Filter these trades"></div>
       <div class="table-wrap">
         <table class="grid rank">
           <thead>
@@ -169,6 +170,23 @@
         </table>
       </div>
       <button type="button" class="more" id="busy-more" hidden></button>
+    </section>
+  </main>
+
+  <main id="prices-view" role="tabpanel" aria-labelledby="tab-prices" hidden>
+    <section class="card rank-card">
+      <h2>Item prices</h2>
+      <p class="explain">Search the EU PvP auction houses by item name or ID. Prices are the lowest buyout per unit and quantities count all units listed.</p>
+      <div class="search-row">
+        <input id="price-search" type="search" placeholder="Search items by name or ID…" aria-label="Search items by name or ID">
+      </div>
+      <p id="price-status" role="status"></p>
+      <div class="table-wrap">
+        <table class="grid rank" id="price-table" hidden>
+          <thead><tr><th scope="col">Item</th><th scope="col">Alliance</th><th scope="col">Horde</th><th scope="col">Blackwater</th></tr></thead>
+          <tbody id="price-body"></tbody>
+        </table>
+      </div>
     </section>
   </main>
 

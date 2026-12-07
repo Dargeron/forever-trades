@@ -1012,7 +1012,8 @@ def cmd_run(api, args):
     for key, hid in houses.items():
         prev_lm = (meta_prev.get('houses') or {}).get(key, {}).get('last_modified')
         st, rows, lm = fetch_house(api, hid, since=prev_lm)
-        if st == 304 or (st == 200 and lm and lm == prev_lm):
+        if st == 304 or (st == 200 and lm and prev_lm and
+                         parsedate_to_datetime(lm) <= parsedate_to_datetime(prev_lm)):
             print(f'{key}: unchanged ({prev_lm})')
             data[key] = None
             continue
@@ -1080,6 +1081,14 @@ def cmd_run(api, args):
         _, _, hours = item_history(hist, key, -1, now)
         result['houses'][key] = {'snapshot': h['snap'].isoformat(), 'auctions': h['auctions'],
                                  'items': len(h['stats']), 'salesHours': round(hours, 1)}
+    # Keep the lookup and its snapshot timestamps in the same deployment file.
+    house_stats = [data[k]['stats'] for k in ('alliance', 'horde', 'neutral')]
+    result['itemPrices'] = []
+    for item in sorted(set().union(*house_stats)):
+        name, quality = item_info(item, names_cache)[:2]
+        quotes = [stats.get(item) for stats in house_stats]
+        prices = [[q['low'], q['qty']] if q else None for q in quotes]
+        result['itemPrices'].append([item, name, quality, *prices])
     share = CONFIG.get('other_faction_share', 0.5)
     for fac in ('alliance', 'horde'):
         other = 'horde' if fac == 'alliance' else 'alliance'
