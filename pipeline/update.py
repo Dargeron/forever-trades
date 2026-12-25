@@ -804,10 +804,22 @@ def addon_data(result):
     return '\n'.join(out) + '\n'
 
 
-def write_addon(result, out_dir):
+def addon_prices(data, series):
+    """ForeverTradesPrices: every item's cheapest listing per house, for the addon's item tooltips, packed as
+    "id:alliance:horde:blackwater;" (copper; 0 = unknown; negative = not listed now, 3-day median)."""
+    houses = ('alliance', 'horde', 'neutral')
+    ids = {int(i) for h in houses for i in ((series.get(h) or {}).get('i') or {})} | {int(i) for h in houses for i in data[h]['stats']}
+    def one(h, i):
+        st = data[h]['stats'].get(i)
+        return max(1, int(st['low'])) if st else -int(series_median(series, h, i) or 0)
+    rows = ((i, *(one(h, i) for h in houses)) for i in sorted(ids))
+    return 'ForeverTradesPrices = "' + ''.join('%d:%d:%d:%d;' % r for r in rows) + '"\n'
+
+
+def write_addon(result, out_dir, data, series):
     """data/ForeverTrades_Data.lua (what UpdateData downloads) and data/ForeverTrades.zip (the whole addon,
     with today's prices, ready to unzip into Interface/AddOns)."""
-    lua = addon_data(result)
+    lua = addon_data(result) + addon_prices(data, series)
     with open(os.path.join(out_dir, 'ForeverTrades_Data.lua'), 'w', encoding='utf-8') as f:
         f.write(lua)
     if not os.path.isdir(ADDON_DIR):
@@ -1119,7 +1131,7 @@ def cmd_run(api, args):
             mats.update(node_ids(o['parts']))
     eng['names'] = {str(i): item_info(i, names_cache)[:2] for i in sorted(mats)}     # materials' names and quality
     jsave(os.path.join(args.out, 'engineering.json'), eng)
-    write_addon(result, args.out)
+    write_addon(result, args.out, data, series)
     ids |= mats | {o['id'] for f in eng['factions'].values() for o in f['items']}
     sdir = os.path.join(args.out, 'series')
     os.makedirs(sdir, exist_ok=True)

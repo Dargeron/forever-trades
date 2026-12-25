@@ -23,6 +23,18 @@ local function new(kind)
   end })
 end
 function W:SetText(t) self._text = t end
+function W:SetTexture(t) self._tex = t end
+function W:AddLine(t) self._lines = self._lines or {}; self._lines[#self._lines + 1] = t end
+function W:AddDoubleLine(a, b) self:AddLine(a .. " = " .. b) end
+-- A region anchored by its top (or bottom) and also by LEFT, RIGHT or CENTER gets a height nobody meant: in the
+-- real game that scrambled the first version's text.
+function W:ClearAllPoints() self._pts = {} end
+function W:SetPoint(p)
+  self._pts = self._pts or {}; self._pts[p] = true
+  local edge, mid = false, false
+  for k in pairs(self._pts) do if k:find("TOP") or k:find("BOTTOM") then edge = true else mid = true end end
+  if edge and mid then error("mixed anchors: height set by accident (" .. p .. ")", 2) end
+end
 function W:GetText() return self._text end
 function W:Show() self._shown = true end
 function W:Hide() self._shown = false end
@@ -36,7 +48,7 @@ function W:CreateTexture() return new("Texture") end
 KNOWN_EVENTS = { ADDON_LOADED = 1, AUCTION_HOUSE_SHOW = 1, AUCTION_HOUSE_CLOSED = 1, OWNED_AUCTIONS_UPDATED = 1,
                  AUCTION_HOUSE_AUCTION_CREATED = 1, AUCTION_CANCELED = 1, BAG_UPDATE_DELAYED = 1,
                  REPLICATE_ITEM_LIST_UPDATE = 1, COMMODITY_SEARCH_RESULTS_UPDATED = 1, ITEM_SEARCH_RESULTS_UPDATED = 1,
-                 AUCTION_HOUSE_THROTTLED_SYSTEM_READY = 1 }
+                 AUCTION_HOUSE_THROTTLED_SYSTEM_READY = 1, GET_ITEM_INFO_RECEIVED = 1 }
 function W:RegisterEvent(e) if not KNOWN_EVENTS[e] then error("unknown event " .. e) end end
 function CreateFrame(kind, name, parent, template)
   local f = new(kind)
@@ -86,7 +98,11 @@ function pumpSearches()
   end
   return n
 end
-C_Item = { GetItemInfo = function(id) return nil end, GetItemCount = function(id) return BAGS[id] or 0 end }
+NAMES, REQUESTED = {}, {}
+Enum = { TooltipDataType = { Item = 0 } }
+TooltipDataProcessor = { AddTooltipPostCall = function(kind, fn) TOOLTIP_HOOK = fn end }
+C_Item = { GetItemInfo = function(id) return NAMES[id] end, GetItemIconByID = function(id) return id + 1000000 end,
+           RequestLoadItemDataByID = function(id) REQUESTED[id] = true end, GetItemCount = function(id) return BAGS[id] or 0 end }
 AuctionHouseFrame = new("Frame")
 AuctionHouseFrame.SearchBar = { SearchBox = new("EditBox"), StartSearch = function(self) SEARCHED = self.SearchBox._text end }
 function fire(event, arg) ForeverTradesEvents:GetScript("OnEvent")(ForeverTradesEvents, event, arg) end
@@ -142,6 +158,21 @@ say("first row:", rows()[1].name._text, "/", rows()[1].l1._text, "/", rows()[1].
 rows()[1]._scripts.OnClick(rows()[1])
 assert(SEARCHED == rows()[1].o.name, "click searches the auction house")
 say("clicked, searched for:", SEARCHED)
+-- icons, names from the game, and the Horde price on the row and on any item's tooltip
+local r1 = rows()[1]
+assert(r1.icon._tex == r1.o.id + 1000000, "icon shown")
+assert(REQUESTED[r1.o.id], "asked the game to load the item's name")
+NAMES[r1.o.id] = "Name From The Game"
+local waiting = TIMERS; TIMERS = {}
+fire("GET_ITEM_INFO_RECEIVED", r1.o.id); runTimers(); TIMERS = waiting
+assert(rows()[1].name._text:find("Name From The Game", 1, true), "the game's own name is used once loaded")
+NAMES = {}; ForeverTrades:Refresh()
+assert(r1.now._text:find("Horde", 1, true), "Horde price on the row")
+GameTooltip._lines = {}
+TOOLTIP_HOOK(GameTooltip, { id = away.id })
+local tip = table.concat(GameTooltip._lines, " / ")
+assert(tip:find("Horde|r = %d"), "Horde price on hover: " .. tip)
+say("hover:", away.name, tip)
 -- untick: the hidden item comes back, marked
 ForeverTradesFrame.hide._checked = false; ForeverTradesFrame.hide._scripts.OnClick(ForeverTradesFrame.hide)
 local back = false
@@ -241,9 +272,12 @@ def lua():
     s = L.luaL_newstate()
     L.luaL_openlibs(s)
 
-    def run(code, name):
+    L.lua_pushstring.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+    L.lua_pushstring.restype = ctypes.c_void_p
+
+    def run(code, name, addon=False):
         b = code.encode('utf-8')
-        if L.luaL_loadbufferx(s, b, len(b), ('@' + name).encode(), None) != 0 or L.lua_pcallk(s, 0, 1, 0, None, None) != 0:
+        if L.luaL_loadbufferx(s, b, len(b), ('@' + name).encode(), None) != 0 or (addon and L.lua_pushstring(s, b'ForeverTrades') is None) or L.lua_pcallk(s, 1 if addon else 0, 1, 0, None, None) != 0:
             sys.exit(f'FAILED in {name}: ' + L.lua_tolstring(s, -1, None).decode('utf-8', 'replace'))
         r = L.lua_tolstring(s, -1, None)
         L.lua_settop(s, 0)
@@ -258,7 +292,7 @@ def main():
     toc = [l.strip() for l in open(os.path.join(ADDON, 'ForeverTrades.toc')) if l.strip() and not l.startswith('#')]
     for f in toc:                                            # in the TOC's order, with the real data file
         path = data if f == 'ForeverTrades_Data.lua' else os.path.join(ADDON, f)
-        run(open(path, encoding='utf-8').read(), f)
+        run(open(path, encoding='utf-8').read(), f, addon=True)      # the game passes each file the folder's name
     print(run(SCENARIO, 'scenario.lua'))
     print('addon test OK')
 

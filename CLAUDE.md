@@ -52,6 +52,12 @@ Full background, decisions and history: `docs/HANDOFF.md`.
   updated and the price dates. The old ones wrote next to themselves, so a copy on the Desktop never reached the game
   (owner, 25 Dec 2026: in-game prices stuck at 17 Dec although the site was fresh). Test with pwsh on Linux:
   set `FT_BAT`, and `FT_EXTRA_ROOT` for a fake "World of Warcraft" folder.
+  **2.0 (25 Dec 2026)**: 1.x was never seen in the game and its text was scrambled (TOPLEFT + RIGHT anchors also fix the
+  vertical middle): use `FT.Text` (one corner, width, height); the test rejects mixed anchors. Icons, names from the game
+  client (`RequestLoadItemDataByID`), a Horde/Alliance/BW line per row, and prices on every item tooltip
+  (`TooltipDataProcessor`) from `ForeverTradesPrices` ("id:alliance:horde:bw;", negative = not listed, 3-day median).
+  The owner had a newer addon (icons, Horde prices on hover) made elsewhere; it is not in this repo and was overwritten
+  on his PC by our zip on 25 Dec 2026. If he finds it, compare before replacing anything.
   `tools/addon_test.py <data.lua>` runs it in Lua 5.4 (ctypes, liblua5.4) against a fake game API.
 
 ## Running it

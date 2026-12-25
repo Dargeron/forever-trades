@@ -3,11 +3,13 @@
 -- auction house you're at lists right now. The other house's prices and the sales figures come from
 -- ForeverTrades_Data.lua (run UpdateData to refresh it, then /reload).
 
+local ADDON = ...
 local L = ForeverTradesLogic
 local FT = CreateFrame("Frame", "ForeverTradesEvents")
 ForeverTrades = FT
 
-local ROW_H, WIDTH, HEIGHT = 66, 430, 580
+local ROW_H, WIDTH, HEIGHT = 82, 480, 600
+local ICON, TEXT_X = 36, 46
 local REPLICATE_EVERY = 15 * 60                         -- the game allows one full read of the auction house per 15 min
 local db                                                -- ForeverTradesDB (saved per account)
 local state = { house = nil, atAH = false, scanned = false }
@@ -28,6 +30,24 @@ local function itemInfo(id)
   if not get then return nil end
   local name, link, quality = get(id)
   return name, link, quality
+end
+
+-- The game knows an item's name only once it has loaded it: ask for it, and redraw when it arrives.
+local asked = {}
+local function itemName(o)
+  local name = itemInfo(o.id)
+  if name then return name end
+  if not asked[o.id] and C_Item and C_Item.RequestLoadItemDataByID then
+    asked[o.id] = true
+    pcall(C_Item.RequestLoadItemDataByID, o.id)
+  end
+  return o.name
+end
+
+local function itemIcon(id)
+  local get = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
+  local icon = get and get(id)
+  return icon or "Interface\\Icons\\INV_Misc_QuestionMark"
 end
 
 local function bagCount(id)
@@ -251,6 +271,15 @@ local function searchFor(name)
 end
 
 -- ---------------------------------------------------------------- window
+function FT.Text(parent, font, x, y, w, h)
+  local fs = parent:CreateFontString(nil, "OVERLAY", font)
+  fs:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+  fs:SetSize(w, h)
+  fs:SetJustifyH("LEFT")
+  fs:SetWordWrap(false)
+  return fs
+end
+
 function FT:BuildUI()
   local f = CreateFrame("Frame", "ForeverTradesFrame", UIParent, "BasicFrameTemplateWithInset")
   f:SetSize(WIDTH, HEIGHT)
@@ -266,37 +295,34 @@ function FT:BuildUI()
   title:SetText("Forever Trades")
   self.frame = f
 
-  f.where = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  f.where:SetPoint("TOPLEFT", 12, -30); f.where:SetPoint("RIGHT", -12, 0); f.where:SetJustifyH("LEFT")
-  f.age = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  f.age:SetPoint("TOPLEFT", f.where, "BOTTOMLEFT", 0, -3); f.age:SetPoint("RIGHT", -12, 0); f.age:SetJustifyH("LEFT")
+  -- Every text gets one corner, a width and a height. (A TOPLEFT and a RIGHT anchor together also fix the
+  -- vertical middle, which scrambled the first version's text.)
+  f.where = FT.Text(f, "GameFontNormal", 14, -30, WIDTH - 28, 14)
+  f.age = FT.Text(f, "GameFontHighlightSmall", 14, -47, WIDTH - 28, 12)
 
   -- live prices: status and a button to check again or stop
+  f.liveText = FT.Text(f, "GameFontHighlightSmall", 14, -66, WIDTH - 140, 12)
   f.scanBtn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-  f.scanBtn:SetSize(96, 20); f.scanBtn:SetPoint("TOPRIGHT", f.age, "BOTTOMRIGHT", 0, -4)
+  f.scanBtn:SetSize(104, 20); f.scanBtn:SetPoint("TOPRIGHT", f, "TOPRIGHT", -14, -62)
   f.scanBtn:SetScript("OnClick", function() if live.busy then FT:StopLive() else FT:ScanLive() end end)
-  f.liveText = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  f.liveText:SetPoint("TOPLEFT", f.age, "BOTTOMLEFT", 0, -7); f.liveText:SetPoint("RIGHT", f.scanBtn, "LEFT", -6, 0)
-  f.liveText:SetJustifyH("LEFT")
 
   -- "This auction house is: Alliance | Blackwater" (the zone list may not know every client language)
   f.isHome = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-  f.isHome:SetSize(110, 20); f.isHome:SetPoint("TOPLEFT", f.liveText, "BOTTOMLEFT", 0, -10)
+  f.isHome:SetSize(110, 20); f.isHome:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -86)
   f.isHome:SetScript("OnClick", function() FT:SetOverride(faction()) end)
   f.isNeutral = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-  f.isNeutral:SetSize(110, 20); f.isNeutral:SetPoint("LEFT", f.isHome, "RIGHT", 6, 0)
+  f.isNeutral:SetSize(110, 20); f.isNeutral:SetPoint("TOPLEFT", f, "TOPLEFT", 128, -86)
   f.isNeutral:SetText("Blackwater")
   f.isNeutral:SetScript("OnClick", function() FT:SetOverride("neutral") end)
 
   f.hide = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
-  f.hide:SetSize(22, 22); f.hide:SetPoint("TOPLEFT", f.isHome, "BOTTOMLEFT", -2, -4)
+  f.hide:SetSize(22, 22); f.hide:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -110)
   f.hide:SetScript("OnClick", function(self) db.hideSelling = self:GetChecked() and true or false; FT:Refresh() end)
-  f.hideText = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  f.hideText:SetPoint("LEFT", f.hide, "RIGHT", 2, 0); f.hideText:SetPoint("RIGHT", f, "RIGHT", -12, 0); f.hideText:SetJustifyH("LEFT")
+  f.hideText = FT.Text(f, "GameFontHighlightSmall", 36, -115, WIDTH - 50, 12)
 
   local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
-  scroll:SetPoint("TOPLEFT", f.hide, "BOTTOMLEFT", 2, -4)
-  scroll:SetPoint("BOTTOMRIGHT", -30, 10)
+  scroll:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -138)
+  scroll:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -32, 10)
   local content = CreateFrame("Frame", nil, scroll)
   content:SetSize(WIDTH - 50, 10)
   scroll:SetScrollChild(content)
@@ -322,15 +348,15 @@ local function rowAt(f, k)
     r:SetSize(WIDTH - 54, ROW_H)
     r:RegisterForClicks("LeftButtonUp")
     r.hl = r:CreateTexture(nil, "HIGHLIGHT"); r.hl:SetAllPoints(); r.hl:SetColorTexture(1, 0.82, 0, 0.08)
-    r.name = r:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    r.name:SetPoint("TOPLEFT", 2, -2); r.name:SetPoint("RIGHT", -2, 0); r.name:SetJustifyH("LEFT")
-    local prev = r.name
-    for _, key in ipairs({ "live", "l1", "l2", "l3" }) do
-      local fs = r:CreateFontString(nil, "OVERLAY", key == "l3" and "GameFontDisableSmall" or "GameFontHighlightSmall")
-      fs:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -1); fs:SetPoint("RIGHT", -2, 0); fs:SetJustifyH("LEFT")
-      r[key], prev = fs, fs
-    end
-    for _, fs in ipairs({ r.name, r.live, r.l1, r.l2, r.l3 }) do if fs.SetWordWrap then fs:SetWordWrap(false) end end
+    r.icon = r:CreateTexture(nil, "ARTWORK")
+    r.icon:SetSize(ICON, ICON); r.icon:SetPoint("TOPLEFT", r, "TOPLEFT", 2, -3)
+    local w = WIDTH - 54 - TEXT_X - 2
+    r.name = FT.Text(r, "GameFontNormal", TEXT_X, -2, w, 14)
+    r.now = FT.Text(r, "GameFontHighlightSmall", TEXT_X, -17, w, 12)
+    r.live = FT.Text(r, "GameFontHighlightSmall", TEXT_X, -30, w, 12)
+    r.l1 = FT.Text(r, "GameFontHighlightSmall", TEXT_X, -43, w, 12)
+    r.l2 = FT.Text(r, "GameFontHighlightSmall", TEXT_X, -56, w, 12)
+    r.l3 = FT.Text(r, "GameFontDisableSmall", TEXT_X, -69, w, 12)
     r:SetScript("OnEnter", function(self)
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       if GameTooltip.SetItemByID then GameTooltip:SetItemByID(self.o.id) else GameTooltip:SetHyperlink("item:" .. self.o.id) end
@@ -343,7 +369,8 @@ local function rowAt(f, k)
     r:SetScript("OnClick", function(self)
       local _, link = itemInfo(self.o.id)
       if IsShiftKeyDown() and link and ChatEdit_InsertLink then ChatEdit_InsertLink(link); return end
-      if not searchFor(self.o.name) then print("|cffffd100Forever Trades:|r open the auction house to search for " .. self.o.name) end
+      local name = itemName(self.o)
+      if not searchFor(name) then print("|cffffd100Forever Trades:|r open the auction house to search for " .. name) end
     end)
     f.rows[k] = r
   end
@@ -425,7 +452,9 @@ function FT:Refresh()
       local tag = ""
       if selling[o.id] then tag = tag .. "  |cffffd100(you're selling " .. selling[o.id] .. ")|r" end
       if inBags > 0 then tag = tag .. "  |cff80ff80(" .. inBags .. " in your bags)|r" end
-      r.name:SetText(qualityColor(q or o.q) .. o.name .. "|r" .. tag)
+      r.name:SetText(qualityColor(q or o.q) .. itemName(o) .. "|r" .. tag)
+      r.icon:SetTexture(itemIcon(o.id))
+      r.now:SetText(L.PriceLine(L.Prices(o.id)))
       if o.live then
         r.live:SetText((o.pays == false and "|cffff8040" or "|cff80ff80") .. o.live .. (o.pays == false and ": doesn't pay now" or "") .. "|r")
       else
@@ -466,14 +495,49 @@ function FT:Open()
   self:Refresh()
 end
 
+-- ---------------------------------------------------------------- prices on every item's tooltip
+local function addPrices(tooltip, id)
+  local p = L.Prices(id)
+  if not p or not tooltip.AddDoubleLine then return end
+  local age = L.Age(time(), ForeverTradesData and ForeverTradesData.generated)
+  tooltip:AddLine(" ")
+  tooltip:AddDoubleLine("|cffffd100Forever Trades|r", "|cff999999" .. age .. "|r")
+  for _, h in ipairs({ { "horde", "Horde", "ffff6050" }, { "alliance", "Alliance", "ff60a0ff" }, { "neutral", "Blackwater", "ffffd100" } }) do
+    tooltip:AddDoubleLine("|c" .. h[3] .. h[2] .. "|r", L.PriceText(p[h[1]]))
+  end
+end
+
+local function hookTooltips()
+  if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
+    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
+      if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
+      pcall(function() if data and data.id then addPrices(tooltip, data.id) end end)
+    end)
+  elseif GameTooltip and GameTooltip.HookScript then
+    pcall(GameTooltip.HookScript, GameTooltip, "OnTooltipSetItem", function(tooltip)
+      local _, link = tooltip:GetItem()
+      local id = link and tonumber(link:match("item:(%d+)"))
+      if id then addPrices(tooltip, id) end
+    end)
+  end
+end
+
+local redraw = false
+local function redrawSoon()                               -- many names arrive at once: redraw once for all of them
+  if redraw or not (FT.frame and FT.frame:IsShown()) then return end
+  redraw = true
+  after(0.5, function() redraw = false; FT:Refresh() end)
+end
+
 -- ---------------------------------------------------------------- events
 local function onEvent(self, event, arg1)
-  if event == "ADDON_LOADED" and arg1 == "ForeverTrades" then
+  if event == "ADDON_LOADED" and arg1 == ADDON then
     ForeverTradesDB = ForeverTradesDB or {}
     db = ForeverTradesDB
     db.owned = db.owned or {}
     db.override = db.override or {}
     if db.hideSelling == nil then db.hideSelling = true end
+    hookTooltips()
   elseif event == "AUCTION_HOUSE_SHOW" then
     local zone = GetRealZoneText and GetRealZoneText() or ""
     state.house = L.HouseFor(zone, GetSubZoneText and GetSubZoneText(), faction(), db.override[zone])
@@ -499,6 +563,8 @@ local function onEvent(self, event, arg1)
     FT:ItemResults(arg1)
   elseif event == "AUCTION_HOUSE_THROTTLED_SYSTEM_READY" then
     if live.busy and live.mode == "search" then FT:NextSearch() end
+  elseif event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT" then
+    if asked[arg1] then redrawSoon() end
   elseif event == "BAG_UPDATE_DELAYED" then
     FT:Refresh()
   end
@@ -508,7 +574,7 @@ FT:SetScript("OnEvent", onEvent)
 for _, e in ipairs({ "ADDON_LOADED", "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "OWNED_AUCTIONS_UPDATED",
                      "AUCTION_OWNED_LIST_UPDATE", "AUCTION_HOUSE_AUCTION_CREATED", "AUCTION_CANCELED", "BAG_UPDATE_DELAYED",
                      "REPLICATE_ITEM_LIST_UPDATE", "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED",
-                     "AUCTION_HOUSE_THROTTLED_SYSTEM_READY" }) do
+                     "AUCTION_HOUSE_THROTTLED_SYSTEM_READY", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT" }) do
   pcall(FT.RegisterEvent, FT, e)                        -- an event this client doesn't have is skipped
 end
 

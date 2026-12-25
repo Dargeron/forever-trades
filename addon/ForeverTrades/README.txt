@@ -23,7 +23,11 @@ What it does
   here. Trades that no longer pay at today's prices move to the bottom, greyed out. "Check again" re-reads
   the house. The other house's prices and the sales figures still come from the website's file.
 
+  Prices on hover: point at any item, anywhere in the game, to see its price in the Horde, Alliance and
+  Blackwater auction houses, and how old those prices are.
+
 Install
+  0. Close the game. If there is already a ForeverTrades folder in AddOns, move it somewhere safe.
   1. Unzip so that this folder sits in your WoW: Forever folder under
      Interface\AddOns\ForeverTrades  (the folder must be called ForeverTrades).
   2. Start the game. If the addon list says it is out of date, tick "Load out of date AddOns".

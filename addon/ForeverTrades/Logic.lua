@@ -166,3 +166,28 @@ function L.SortLive(list)
   end)
   return list
 end
+
+-- Every item's price in the three houses, from ForeverTradesPrices: "id:alliance:horde:blackwater;" in copper.
+-- 0 = no price known; negative = none listed at the snapshot, this is the recent (3-day median) price.
+local prices
+function L.Prices(id)
+  if not prices then
+    prices = {}
+    for i, a, h, n in string.gmatch(ForeverTradesPrices or "", "(%d+):(%-?%d+):(%-?%d+):(%-?%d+);") do
+      prices[tonumber(i)] = { alliance = tonumber(a), horde = tonumber(h), neutral = tonumber(n) }
+    end
+  end
+  return prices[id]
+end
+
+function L.PriceText(c)
+  if not c or c == 0 then return "|cff999999none listed|r" end
+  if c < 0 then return "|cff999999none now, was |r" .. L.Money(-c) end
+  return L.Money(c)
+end
+
+function L.PriceLine(p)
+  if not p then return "" end
+  return "|cffff6050Horde|r " .. L.PriceText(p.horde) .. "  |cff60a0ffAlliance|r " .. L.PriceText(p.alliance) ..
+         "  |cffffd100BW|r " .. L.PriceText(p.neutral)
+end
