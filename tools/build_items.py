@@ -36,6 +36,8 @@ FOREVER_EXTRA = {
  248711:'Waylaid Crate: Artisan Fabrics',248712:'Waylaid Crate: Artisan Ingots',248713:'Waylaid Crate: Artisan Parts',
 }
 
+LETTERS = {268605: 'Alchemy', 268606: 'Blacksmithing', 268607: 'Enchanting', 268608: 'Engineering', 268609: 'Leatherworking', 268610: 'Tailoring'}
+
 
 def main():
     raw = urllib.request.urlopen(URL, timeout=120).read()
@@ -48,6 +50,8 @@ def main():
         out[str(x['itemId'])] = [x['name'], QUALITY.get(x.get('quality'), 1), x.get('class', ''), x.get('subclass', ''), rnd]
     for i, n in FOREVER_EXTRA.items():
         out.setdefault(str(i), [n, 1, '', '', 0])
+    for i, n in LETTERS.items():                            # Blizzard's item API has no names for these
+        out.setdefault(str(i), ['Letter of Recommendation: ' + n, 5, '', '', 0])
     with open(OUT, 'w') as f:
         json.dump(out, f, separators=(',', ':'), ensure_ascii=False)
     print(len(out), 'items written to', os.path.normpath(OUT))

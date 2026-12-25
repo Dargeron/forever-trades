@@ -34,6 +34,8 @@ Keeping the website's prices fresh
   To get the newest one:
     - once:              double-click UpdateData.bat (Windows) or UpdateData.command (Mac)
     - while you play:    double-click UpdateDataEvery15Min.bat / .command and leave its window open
+  On Windows the script finds the addon inside your game by itself, so it also works from the Desktop.
+  It says which file it updated and how old the prices were and are now. (On a Mac, keep it in this folder.)
   then type /reload in the game when you want the addon to use the new file. The window says how old
   the website's prices are.
 

@@ -47,6 +47,11 @@ Full background, decisions and history: `docs/HANDOFF.md`.
   → cheapest other-seller listing now is the buy price; sell here → min(`top`, cheapest now), `top` = recent price at
   home (min of median/typical/paid) or half the other faction's on Blackwater (written into the data file). Not
   listed where you'd buy → "doesn't pay now", sorted last and greyed. UpdateDataEvery15Min.bat/.command loop.
+  The two .bat files are self-contained (same PowerShell after `#PS-START#`; keep them identical, ASCII, CRLF, PowerShell
+  5.1): they find the game's own addon folder(s) (running game, uninstall registry, usual paths) and print the file
+  updated and the price dates. The old ones wrote next to themselves, so a copy on the Desktop never reached the game
+  (owner, 25 Dec 2026: in-game prices stuck at 17 Dec although the site was fresh). Test with pwsh on Linux:
+  set `FT_BAT`, and `FT_EXTRA_ROOT` for a fake "World of Warcraft" folder.
   `tools/addon_test.py <data.lua>` runs it in Lua 5.4 (ctypes, liblua5.4) against a fake game API.
 
 ## Running it

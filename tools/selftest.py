@@ -235,6 +235,9 @@ def main():
     import zipfile
     names = zipfile.ZipFile(os.path.join(TMP, 'out', 'ForeverTrades.zip')).namelist()
     assert {'ForeverTrades/ForeverTrades.toc', 'ForeverTrades/ForeverTrades_Data.lua', 'ForeverTrades/UpdateData.bat'} <= set(names), names
+    bats = [open(os.path.join(ROOT, 'addon', 'ForeverTrades', n), 'rb').read() for n in ('UpdateData.bat', 'UpdateDataEvery15Min.bat')]
+    ps = [b[b.rindex(b'#PS-START#'):] for b in bats]
+    assert ps[0] == ps[1] and all(b.isascii() and b.count(b'\n') == b.count(b'\r\n') for b in bats), 'updater scripts differ or lost CRLF'
     print('addon:', n_items, 'trades in ForeverTrades_Data.lua,', len(names), 'files in ForeverTrades.zip')
     print('price history:', len(files), 'item files, sample', one['id'], {k: len(v) for k, v in one['h'].items()}, 'medians', {k: v.get('med') for k, v in one['s'].items()})
     print('busiest: left out', out['neutralTop']['hiddenItems'], 'items dearer on Blackwater than either house pays')

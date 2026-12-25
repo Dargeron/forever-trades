@@ -244,7 +244,7 @@ def jsave(path, obj):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + '.tmp'
     with (gzip.open(tmp, 'wt') if path.endswith('.gz') else open(tmp, 'w')) as f:
-        json.dump(obj, f, separators=(',', ':'))
+        f.write(json.dumps(obj, separators=(',', ':')))     # dumps: C encoder, several times faster than dump
     os.replace(tmp, path)
 
 
